@@ -10,10 +10,12 @@ interface Props {
   finalTotal: number
   appliedPromo: AppliedPromo | null
   deliveryDate: string
+  giftCardAmount?: number
+  payable?: number
 }
 
 export default function CheckoutSummary({
-  subtotal, discountAmount, deliveryFee, finalTotal, appliedPromo, deliveryDate,
+  subtotal, discountAmount, deliveryFee, finalTotal, appliedPromo, deliveryDate, giftCardAmount = 0, payable,
 }: Props) {
   return (
     <div className="rounded-sm border border-gray-200 bg-gray-50 p-4 space-y-2">
@@ -45,9 +47,16 @@ export default function CheckoutSummary({
         </div>
       )}
 
+      {giftCardAmount > 0 && (
+        <div className="flex justify-between text-sm text-green-600">
+          <span>Hədiyyə kartı</span>
+          <span>−₼{giftCardAmount.toFixed(2)}</span>
+        </div>
+      )}
+
       <div className="border-t border-gray-200 pt-3 flex justify-between items-center">
         <span className="text-sm font-bold text-gray-900">Ödəniləcək məbləğ</span>
-        <span className="text-xl font-bold text-gray-900">₼{finalTotal.toFixed(2)}</span>
+        <span className="text-xl font-bold text-gray-900">₼{(payable ?? finalTotal).toFixed(2)}</span>
       </div>
     </div>
   )

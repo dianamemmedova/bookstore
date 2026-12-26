@@ -4,6 +4,7 @@ import CheckoutSuccess  from './CheckoutSuccess'
 import DeliveryForm     from './DeliveryForm'
 import PaymentForm      from './PaymentForm'
 import CheckoutSummary  from './CheckoutSummary'
+import GiftCardInput    from './GiftCardInput'
 import type { CheckoutModal as CheckoutModalProps } from '../../types/checkout'
 
 export function CheckoutModal({
@@ -15,6 +16,8 @@ export function CheckoutModal({
     setPayMethod, inp, clearErr, inputClass,
     formatCard, formatExpiry,
     handleSubmit, handleSuccessNavigate,
+    giftCodeInput, setGiftCodeInput, giftCard, giftError, giftChecking, giftCardAmount, payable, fullyCovered,
+    applyGiftCard, removeGiftCard,
   } = useCheckoutForm({
     subtotal, discountAmount, deliveryFee, finalTotal,
     appliedPromo, onSuccess,
@@ -48,16 +51,28 @@ export function CheckoutModal({
                 form={form} errors={errors} minDate={minDate}
                 inp={inp} clearErr={clearErr} inputClass={inputClass}
               />
-              <PaymentForm
-                payMethod={payMethod} setPayMethod={setPayMethod}
-                form={form} errors={errors}
-                inp={inp} clearErr={clearErr} inputClass={inputClass}
-                formatCard={formatCard} formatExpiry={formatExpiry}
+              <GiftCardInput
+                value={giftCodeInput} onChange={setGiftCodeInput}
+                applied={giftCard} error={giftError} checking={giftChecking}
+                onApply={applyGiftCard} onRemove={removeGiftCard}
               />
+              {fullyCovered ? (
+                <p className="rounded-sm border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-green-700">
+                  Sifarişiniz hədiyyə kartı ilə tam ödənilir, əlavə ödəniş lazım deyil.
+                </p>
+              ) : (
+                <PaymentForm
+                  payMethod={payMethod} setPayMethod={setPayMethod}
+                  form={form} errors={errors}
+                  inp={inp} clearErr={clearErr} inputClass={inputClass}
+                  formatCard={formatCard} formatExpiry={formatExpiry}
+                />
+              )}
               <CheckoutSummary
                 subtotal={subtotal} discountAmount={discountAmount}
                 deliveryFee={deliveryFee} finalTotal={finalTotal}
                 appliedPromo={appliedPromo} deliveryDate={form.deliveryDate}
+                giftCardAmount={giftCardAmount} payable={payable}
               />
 
               {serverError && (

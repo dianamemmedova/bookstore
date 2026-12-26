@@ -10,6 +10,9 @@ export interface ApiOrder {
   id: number
   status: 'PENDING' | 'CONFIRMED' | 'DELIVERED' | 'CANCELLED'
   payMethod: 'CARD' | 'CASH'
+  paymentStatus: 'UNPAID' | 'PAID' | 'REFUNDED'
+  giftCardAmount: number
+  payable: number
   items: { bookId: number; title: string; author: string; coverUrl: string | null; unitPrice: number; quantity: number }[]
   subtotal: number
   discountAmount: number
@@ -47,6 +50,9 @@ export function mapOrder(o: ApiOrder): Order {
     finalTotal: o.finalTotal,
     promoCode: o.promoCode,
     payMethod: o.payMethod === 'CARD' ? 'card' : 'cash',
+    paymentStatus: o.paymentStatus.toLowerCase() as Order['paymentStatus'],
+    giftCardAmount: o.giftCardAmount,
+    payable: o.payable,
     deliveryDate: o.deliveryDate,
     delivery: {
       fullName: o.delivery.fullName,

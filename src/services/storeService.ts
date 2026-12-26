@@ -41,9 +41,30 @@ export async function fetchStores(signal?: AbortSignal): Promise<Store[]> {
   return res.items.map((s, i) => ({ ...s, num: i + 1, image: storeImage(s.id) }))
 }
 
-// from: bu gündən başlayaraq gələcək tədbirlər
-export async function fetchEvents(from: string, signal?: AbortSignal): Promise<StoreEvent[]> {
-  const res = await api<{ items: ApiEvent[] }>('/events', { query: { from, limit: 200 }, signal, auth: false })
+export interface EventsQuery {
+  from: string                       // bu gündən başlayaraq gələcək tədbirlər
+  to?: string
+  types?: ApiEvent['type'][]         // boşdursa növ üzrə filtr yoxdur
+  places?: ApiEvent['locationType'][]
+  storeId?: number | null
+  sort?: 'date' | 'store'
+}
+
+// Filtrləmə və sıralama serverdə aparılır: GET /events?from=&to=&type=AUTHOR,KIDS&locationType=VIRTUAL&storeId=&sort=
+export async function fetchEvents(q: EventsQuery, signal?: AbortSignal): Promise<StoreEvent[]> {
+  const res = await api<{ items: ApiEvent[] }>('/events', {
+    query: {
+      from: q.from,
+      to: q.to,
+      type: q.types?.join(','),
+      locationType: q.places?.join(','),
+      storeId: q.storeId,
+      sort: q.sort,
+      limit: 200,
+    },
+    signal,
+    auth: false,
+  })
   return res.items.map((e) => ({
     id: e.id,
     storeId: e.storeId,

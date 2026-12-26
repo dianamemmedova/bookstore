@@ -37,6 +37,27 @@ function toCartItems(cart: ApiCart): CartItem[] {
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'Xəta baş verdi')
 
+// --- Qonaq səbəti (localStorage) ---
+// Qiymətlər yalnız göstərmək üçündür. Sifariş zamanı server qiyməti bazadan özü hesablayır.
+const GUEST_KEY = 'guest_cart'
+
+function readGuest(): CartItem[] {
+  try {
+    const raw = localStorage.getItem(GUEST_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as CartItem[]) : []
+  } catch {
+    return []
+  }
+}
+
+function writeGuest(items: CartItem[]) {
+  try {
+    if (items.length === 0) localStorage.removeItem(GUEST_KEY)
+    else localStorage.setItem(GUEST_KEY, JSON.stringify(items))
+  } catch { /* localStorage dolubsa və ya bağlıdırsa, səbət yalnız yaddaşda qalır */ }
+}
+
 // Əməliyyat uğurludursa null, olmasa istifadəçiyə göstəriləcək mesaj qaytarır
 type Result = Promise<string | null>
 
@@ -56,11 +77,11 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | null>(null)
 
-// Səbət serverdə saxlanır (hər istifadəçiyə ayrıca). Giriş edilməyibsə səbət boşdur.
+// Giriş edibsə səbət serverdə saxlanır (hər istifadəçiyə ayrıca), qonağın səbəti localStorage-dədir.
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const userId = user?.id ?? null
-  const [items, setItems] = useState<CartItem[]>([])
+  const [items, setItems] = useState<CartItem[]>(() => readGuest())
   const [loading, setLoading] = useState(false)
   // Ardıcıl sorğularda köhnə cavab yenisini əzməsin deyə
   const seq = useRef(0)
@@ -69,32 +90,66 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (mySeq === seq.current) setItems(toCartItems(cart))
   }, [])
 
+  // Qonaq səbətini bazaya köçürür: serverdəki say + qonağın sayı. Stok çatmayan kitab buraxılır.
+  const mergeGuestCart = useCallback(async () => {
+    const guest = readGuest()
+    if (guest.length === 0) return
+    // Əvvəlcə təmizlənir ki, ikinci dəfə köçürülməsin (məsələn, effect iki dəfə işləsə)
+    writeGuest([])
+    let server: ApiCart | null = null
+    try { server = await api<ApiCart>('/cart') } catch { /* serverdəki səbət oxunmasa, qonağın sayı ilə davam edirik */ }
+    for (const g of guest) {
+      const existing = server?.items.find((i) => String(i.bookId) === g.id)?.quantity ?? 0
+      try {
+        await api<ApiCart>(`/cart/items/${g.id}`, { method: 'PUT', body: { quantity: existing + g.quantity } })
+      } catch { /* bu kitab köçürülmədi (stok və s.), qalanları davam edir */ }
+    }
+  }, [])
+
   const reloadCart = useCallback(async () => {
-    if (userId === null) { setItems([]); return }
+    if (userId === null) { setItems(readGuest()); return }
     const mySeq = ++seq.current
     setLoading(true)
     try {
+      await mergeGuestCart()
       apply(await api<ApiCart>('/cart'), mySeq)
     } catch { /* səbət yüklənməsə boş qalır, səhifə işləməyə davam edir */ }
     finally { if (mySeq === seq.current) setLoading(false) }
-  }, [userId, apply])
+  }, [userId, apply, mergeGuestCart])
 
   // İstifadəçi dəyişəndə (giriş/çıxış) səbət yenidən yüklənir
   useEffect(() => { void reloadCart() }, [reloadCart])
 
+  // Qonaq üçün: yeni siyahını həm yaddaşa, həm localStorage-ə yazır
+  const saveGuest = useCallback((next: CartItem[]) => {
+    writeGuest(next)
+    setItems(next)
+  }, [])
+
   const setQuantity = useCallback(async (id: string, qty: number): Result => {
-    if (userId === null) return 'Əvvəlcə daxil olun'
+    if (userId === null) {
+      saveGuest(items.map((i) => (i.id === id ? { ...i, quantity: qty } : i)))
+      return null
+    }
     const mySeq = ++seq.current
     try {
       apply(await api<ApiCart>(`/cart/items/${id}`, { method: 'PUT', body: { quantity: qty } }), mySeq)
       return null
     } catch (e) { return errorText(e) }
-  }, [userId, apply])
+  }, [userId, items, apply, saveGuest])
 
-  const addToCart = useCallback((item: Omit<CartItem, 'quantity'>): Result => {
-    const current = items.find((i) => i.id === item.id)?.quantity ?? 0
-    return setQuantity(item.id, current + 1)
-  }, [items, setQuantity])
+  const addToCart = useCallback(async (item: Omit<CartItem, 'quantity'>): Result => {
+    const existing = items.find((i) => i.id === item.id)
+    if (userId === null) {
+      saveGuest(
+        existing
+          ? items.map((i) => (i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i))
+          : [...items, { ...item, quantity: 1, available: true }],
+      )
+      return null
+    }
+    return setQuantity(item.id, (existing?.quantity ?? 0) + 1)
+  }, [userId, items, setQuantity, saveGuest])
 
   const updateQty = useCallback((id: string, qty: number): Result => {
     if (qty < 1) return Promise.resolve(null)
@@ -102,23 +157,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [setQuantity])
 
   const removeFromCart = useCallback(async (id: string): Result => {
-    if (userId === null) return null
+    if (userId === null) {
+      saveGuest(items.filter((i) => i.id !== id))
+      return null
+    }
     const mySeq = ++seq.current
     try {
       apply(await api<ApiCart>(`/cart/items/${id}`, { method: 'DELETE' }), mySeq)
       return null
     } catch (e) { return errorText(e) }
-  }, [userId, apply])
+  }, [userId, items, apply, saveGuest])
 
   const clearCart = useCallback(async (): Result => {
-    if (userId === null) return null
+    if (userId === null) {
+      saveGuest([])
+      return null
+    }
     ++seq.current
     try {
       await api('/cart', { method: 'DELETE' })
       setItems([])
       return null
     } catch (e) { return errorText(e) }
-  }, [userId])
+  }, [userId, saveGuest])
 
   const isInCart = useCallback((id: string) => items.some((i) => i.id === id), [items])
 

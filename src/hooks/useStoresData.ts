@@ -15,7 +15,7 @@ export function useStoresData() {
     const ctrl = new AbortController()
     setLoading(true)
     setError(false)
-    Promise.all([fetchStores(ctrl.signal), fetchEvents(todayIso(), ctrl.signal)])
+    Promise.all([fetchStores(ctrl.signal), fetchEvents({ from: todayIso() }, ctrl.signal)])
       .then(([s, e]) => { setStores(s); setEvents(e); setLoading(false) })
       .catch((err) => {
         if (ctrl.signal.aborted) return

@@ -1,67 +1,99 @@
-import { useState, useCallback, useMemo } from 'react';
-import { isAfterNextMonth, isInMonth, isSameWeek, todayIso } from '../utils/date';
-import type { EventFilters, EventFilterSetters, StoreEvent } from '../types/store';
+import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { fetchEvents } from '../services/storeService'
+import { dateRange } from '../utils/date'
+import type {
+  EventFilterActions, EventFilters, EventPlaceKey, EventSort, EventTypeKey, EventWhen, StoreEvent,
+} from '../types/store'
 
-// events serverdən gəlir; selectedStoreId seçilibsə yalnız o mağazanın tədbirləri qalır
-export function useEventFilters(events: StoreEvent[], selectedStoreId: number | null = null) {
-  const [filterToday,    setFilterToday]    = useState(true);
-  const [filterThisWeek, setFilterThisWeek] = useState(true);
-  const [filterThisMonth, setFilterThisMonth] = useState(true);
-  const [filterNextMonth, setFilterNextMonth] = useState(true);
-  const [filterLater,    setFilterLater]    = useState(true);
-  const [filterAuthor,   setFilterAuthor]   = useState(true);
-  const [filterKids,     setFilterKids]     = useState(true);
-  const [filterOther,    setFilterOther]    = useState(true);
-  const [filterVirtual,  setFilterVirtual]  = useState(true);
-  const [filterInStore,  setFilterInStore]  = useState(true);
-  const [sortBy,         setSortBy]         = useState<'Tarix' | 'Mağaza'>('Tarix');
+const WHENS: EventWhen[] = ['all', 'today', 'week', 'month', 'next', 'later']
+const ALL_TYPES: EventTypeKey[] = ['author', 'kids', 'other']
+const ALL_PLACES: EventPlaceKey[] = ['store', 'virtual']
+const API_TYPE = { author: 'AUTHOR', kids: 'KIDS', other: 'OTHER' } as const
+const API_PLACE = { store: 'IN_STORE', virtual: 'VIRTUAL' } as const
 
-  const today = todayIso();
+// ?type=author,kids → ['author','kids']; parametr yoxdursa hamısı seçilmiş sayılır; boşdursa (?type=) heç biri
+function parseList<T extends string>(raw: string | null, all: readonly T[]): T[] {
+  if (raw === null) return [...all]
+  return all.filter((v) => raw.split(',').includes(v))
+}
 
-  const filteredEvents = useMemo(() => {
-    const result = events.filter((e) => {
-      const dateOk =
-        (filterToday    && e.date === today) ||
-        (filterThisWeek && isSameWeek(e.date)) ||
-        (filterThisMonth && isInMonth(e.date, 0)) ||
-        (filterNextMonth && isInMonth(e.date, 1)) ||
-        (filterLater    && isAfterNextMonth(e.date));
-      if (!dateOk) return false;
+// Filtrlər URL-dədir (link paylaşmaq, yeniləmək və geri düyməsi işləsin deyə). Süzgəcdən keçmiş siyahını server qaytarır.
+// allEvents: filtrsiz siyahı (səhifə açılanda bir dəfə gəlir). Filtr yoxdursa ayrıca sorğu atılmır.
+export function useEventFilters(allEvents: StoreEvent[]) {
+  const [params, setParams] = useSearchParams()
 
-      const typeOk =
-        (filterAuthor && e.type === 'Müəllif Tədbiri') ||
-        (filterKids   && e.type === 'Uşaq Tədbiri')    ||
-        (filterOther  && e.type === 'Digər');
-      if (!typeOk) return false;
+  const whenRaw = params.get('when') as EventWhen | null
+  const when: EventWhen = whenRaw && WHENS.includes(whenRaw) ? whenRaw : 'all'
+  const types = parseList(params.get('type'), ALL_TYPES)
+  const places = parseList(params.get('place'), ALL_PLACES)
+  const storeId = Number(params.get('store')) > 0 ? Number(params.get('store')) : null
+  const sort: EventSort = params.get('sort') === 'store' ? 'store' : 'date'
 
-      const locOk =
-        (filterVirtual && e.locationType === 'Virtual') ||
-        (filterInStore && e.locationType === 'Mağazada');
-      if (!locOk) return false;
+  const typesKey = types.join(',')
+  const placesKey = places.join(',')
+  const nothingSelected = types.length === 0 || places.length === 0
+  const isDefault = when === 'all' && types.length === ALL_TYPES.length && places.length === ALL_PLACES.length && storeId === null && sort === 'date'
 
-      if (selectedStoreId && e.storeId !== selectedStoreId) return false;
-      return true;
-    });
+  const [fetched, setFetched] = useState<StoreEvent[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(false)
 
-    result.sort((a, b) =>
-      sortBy === 'Tarix'
-        ? (a.date + a.time).localeCompare(b.date + b.time)
-        : a.storeName.localeCompare(b.storeName)
-    );
-    return result;
-  }, [events, filterToday, filterThisWeek, filterThisMonth, filterNextMonth, filterLater,
-      filterAuthor, filterKids, filterOther, filterVirtual, filterInStore,
-      selectedStoreId, sortBy, today]);
+  useEffect(() => {
+    if (isDefault || nothingSelected) { setLoading(false); setError(false); return }
+    const ctrl = new AbortController()
+    setLoading(true)
+    setError(false)
+    fetchEvents(
+      {
+        ...dateRange(when),
+        types: types.length < ALL_TYPES.length ? types.map((t) => API_TYPE[t]) : undefined,
+        places: places.length < ALL_PLACES.length ? places.map((p) => API_PLACE[p]) : undefined,
+        storeId,
+        sort,
+      },
+      ctrl.signal,
+    )
+      .then((items) => { setFetched(items); setLoading(false) })
+      .catch((err) => {
+        if (ctrl.signal.aborted) return
+        console.error(err)
+        setError(true)
+        setLoading(false)
+      })
+    return () => ctrl.abort()
+    // types/places massiv olduğu üçün dəyişmə string açarla izlənir
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDefault, nothingSelected, when, typesKey, placesKey, storeId, sort])
 
-  const resetAllFilters = useCallback(() => {
-    setFilterToday(true); setFilterThisWeek(true); setFilterThisMonth(true);
-    setFilterNextMonth(true); setFilterLater(true); setFilterAuthor(true);
-    setFilterKids(true); setFilterOther(true); setFilterVirtual(true);
-    setFilterInStore(true); setSortBy('Tarix');
-  }, []);
+  // replace: hər klik brauzer tarixçəsini doldurmasın
+  const patch = useCallback((updates: Record<string, string | null>) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      for (const [key, value] of Object.entries(updates)) {
+        if (value === null) next.delete(key)
+        else next.set(key, value)
+      }
+      return next
+    }, { replace: true })
+  }, [setParams])
 
-  const filters: EventFilters = { filterToday, filterThisWeek, filterThisMonth, filterNextMonth, filterLater, filterAuthor, filterKids, filterOther, filterVirtual, filterInStore, sortBy };
-  const setters: EventFilterSetters = { setFilterToday, setFilterThisWeek, setFilterThisMonth, setFilterNextMonth, setFilterLater, setFilterAuthor, setFilterKids, setFilterOther, setFilterVirtual, setFilterInStore, setSortBy };
+  const toggle = <T extends string>(list: T[], all: readonly T[], item: T) => {
+    const next = list.includes(item) ? list.filter((v) => v !== item) : all.filter((v) => v === item || list.includes(v))
+    return next.length === all.length ? null : next.join(',')
+  }
 
-  return { filters, setters, filteredEvents, resetAllFilters };
+  const actions: EventFilterActions = {
+    setWhen: (v) => patch({ when: v === 'all' ? null : v }),
+    toggleType: (v) => patch({ type: toggle(types, ALL_TYPES, v) }),
+    togglePlace: (v) => patch({ place: toggle(places, ALL_PLACES, v) }),
+    setStoreId: (id) => patch({ store: id === null ? null : String(id) }),
+    setSort: (v) => patch({ sort: v === 'date' ? null : v }),
+    reset: () => patch({ when: null, type: null, place: null, store: null, sort: null }),
+  }
+
+  const filters: EventFilters = { when, types, places, storeId, sort }
+  const events = isDefault ? allEvents : nothingSelected ? [] : fetched
+
+  return { filters, actions, events, loading, error }
 }

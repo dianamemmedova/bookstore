@@ -25,30 +25,25 @@ export interface StoreEvent {
   image: string  // /events/event-N.jpg
 }
 
+// Filtrlər URL-dən oxunur (?when=week&type=author,kids&place=virtual&store=3&sort=store) və serverə göndərilir
+export type EventWhen = 'all' | 'today' | 'week' | 'month' | 'next' | 'later'
+export type EventTypeKey = 'author' | 'kids' | 'other'
+export type EventPlaceKey = 'store' | 'virtual'
+export type EventSort = 'date' | 'store'
+
 export interface EventFilters {
-  filterToday: boolean
-  filterThisWeek: boolean
-  filterThisMonth: boolean
-  filterNextMonth: boolean
-  filterLater: boolean
-  filterAuthor: boolean
-  filterKids: boolean
-  filterOther: boolean
-  filterVirtual: boolean
-  filterInStore: boolean
-  sortBy: 'Tarix' | 'Mağaza'
+  when: EventWhen
+  types: EventTypeKey[]    // seçilmiş növlər (hamısı seçilibsə filtr yoxdur)
+  places: EventPlaceKey[]  // seçilmiş məkanlar
+  storeId: number | null
+  sort: EventSort
 }
 
-export interface EventFilterSetters {
-  setFilterToday: (v: boolean) => void
-  setFilterThisWeek: (v: boolean) => void
-  setFilterThisMonth: (v: boolean) => void
-  setFilterNextMonth: (v: boolean) => void
-  setFilterLater: (v: boolean) => void
-  setFilterAuthor: (v: boolean) => void
-  setFilterKids: (v: boolean) => void
-  setFilterOther: (v: boolean) => void
-  setFilterVirtual: (v: boolean) => void
-  setFilterInStore: (v: boolean) => void
-  setSortBy: (v: 'Tarix' | 'Mağaza') => void
+export interface EventFilterActions {
+  setWhen: (v: EventWhen) => void
+  toggleType: (v: EventTypeKey) => void
+  togglePlace: (v: EventPlaceKey) => void
+  setStoreId: (id: number | null) => void
+  setSort: (v: EventSort) => void
+  reset: () => void
 }

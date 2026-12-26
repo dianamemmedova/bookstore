@@ -34,7 +34,6 @@ export default function BookCard({ book, onWishlist, genreLabel, showWishlist = 
 
   const handleCart = useCallback(async (e: React.MouseEvent) => {
     e.preventDefault()
-    if (!user) { openLogin(); return }
 
     const err = await addToCart({
       id: bookId,

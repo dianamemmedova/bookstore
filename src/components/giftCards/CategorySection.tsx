@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { CardCategory } from '../../data/giftCards'
+import type { GiftCardProduct } from '../../services/giftCardService'
 import { GiftCardItem } from './GiftCardItem'
 
-export function CategorySection({ category, selected, onToggle }: {
+export function CategorySection({ category, onSelect }: {
   category: CardCategory
-  selected: Set<number>
-  onToggle: (id: number) => void
+  onSelect: (card: GiftCardProduct) => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const visible = expanded ? category.cards : category.cards.slice(0, 5)
@@ -18,12 +18,7 @@ export function CategorySection({ category, selected, onToggle }: {
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
         {visible.map((card) => (
-          <GiftCardItem
-            key={card.id}
-            card={card}
-            selected={selected.has(card.id)}
-            onToggle={onToggle}
-          />
+          <GiftCardItem key={card.id} card={card} onSelect={onSelect} />
         ))}
       </div>
       {category.cards.length > 5 && (

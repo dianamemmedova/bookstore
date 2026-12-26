@@ -1,6 +1,7 @@
 import { getPayMethodLabel } from '../../utils/orderUtils'
 import OrderDetailsRow from './OrderDetailsRow'
 import Icon from '../ui/Icon'
+import { PAYMENT_MAP } from '../../types/order'
 import type { Order } from '../../types/order'
 
 export default function OrderPaymentSummary({ order }: { order: Order }) {
@@ -16,11 +17,15 @@ export default function OrderPaymentSummary({ order }: { order: Order }) {
         )}
         {order.promoCode && <OrderDetailsRow label="Promo kod" value={order.promoCode} />}
         <OrderDetailsRow label="Çatdırılma" value={order.deliveryFee === 0 ? 'Pulsuz' : `₼${order.deliveryFee.toFixed(2)}`} />
+        {order.giftCardAmount > 0 && (
+          <OrderDetailsRow label="Hədiyyə kartı" value={`−₼${order.giftCardAmount.toFixed(2)}`} valueColor="#15803d" />
+        )}
         <OrderDetailsRow label="Ödəniş üsulu" value={getPayMethodLabel(order.payMethod)} />
+        <OrderDetailsRow label="Ödəniş statusu" value={PAYMENT_MAP[order.paymentStatus].label} valueColor={PAYMENT_MAP[order.paymentStatus].color} />
       </div>
       <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
         <span className="text-xs font-bold uppercase tracking-wider text-ink">Cəmi</span>
-        <span className="tabular font-display text-lg font-bold text-primary">₼{order.finalTotal.toFixed(2)}</span>
+        <span className="tabular font-display text-lg font-bold text-primary">₼{order.payable.toFixed(2)}</span>
       </div>
     </div>
   )

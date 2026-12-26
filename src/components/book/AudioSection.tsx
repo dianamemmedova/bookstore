@@ -30,7 +30,8 @@ export default function AudioSection({ book }: { book: Book }) {
     return () => { cancelled = true }
   }, [book.id, userId, reloadKey])
 
-  // Pleyer xəta verəndə (məs. link vaxtı bitib) yeni link alınır
+  // Yeni link alır. Pleyer ya xəta verəndə, ya da linkin bitməsinə az qalanda çağırır.
+  // Vəziyyəti "loading"-ə salmırıq ki, pleyer yox olmasın və dinləmə mövqeyi itməsin.
   const refresh = useCallback(() => setReloadKey((k) => k + 1), [])
 
   if (!book.hasAudio) {
@@ -63,11 +64,11 @@ export default function AudioSection({ book }: { book: Book }) {
   if (state.access.status === 'locked') {
     return (
       <Box>
-        <p className="font-semibold text-on-audio-soft">🔒 Dinləmək üçün kitabı almalısınız</p>
-        <p className="mt-1">Sifarişiniz verildikdən dərhal sonra audio kitabı burada dinləyə biləcəksiniz.</p>
+        <p className="font-semibold text-on-audio-soft">🔒 Dinləmək üçün sifarişiniz ödənilmiş olmalıdır</p>
+        <p className="mt-1">Kartla ödəsəniz dərhal dinləyə bilərsiniz. Nağd ödəniş seçmisinizsə, kitab sizə çatdırılıb pul ödənildikdən sonra burada açılacaq.</p>
       </Box>
     )
   }
 
-  return <AudioPlayer src={state.access.url} title={book.title} onSourceError={refresh} />
+  return <AudioPlayer src={state.access.url} expiresAt={state.access.expiresAt} title={book.title} onSourceError={refresh} />
 }

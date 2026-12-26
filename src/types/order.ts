@@ -18,6 +18,9 @@ export interface Order {
   finalTotal: number
   promoCode: string | null
   payMethod: 'card' | 'cash'
+  paymentStatus: 'unpaid' | 'paid' | 'refunded'
+  giftCardAmount: number
+  payable: number
   delivery: {
     fullName: string
     phone: string
@@ -40,6 +43,12 @@ export const STATUS_MAP = {
   confirmed: { label: 'Təsdiqləndi', bg: '#dcfce7', color: '#166534' },
   delivered: { label: 'Çatdırıldı',  bg: '#dbeafe', color: '#1e40af' },
   cancelled: { label: 'Ləğv edildi', bg: '#fee2e2', color: '#991b1b' },
+}
+
+export const PAYMENT_MAP = {
+  unpaid:   { label: 'Ödənilməyib',       color: '#854d0e' },
+  paid:     { label: 'Ödənilib',          color: '#15803d' },
+  refunded: { label: 'Geri qaytarılıb',   color: '#991b1b' },
 }
 
 export interface BookThumb {

@@ -1,3 +1,5 @@
+import type { EventWhen } from '../types/store'
+
 const AZ_MONTHS = ['Yanvar','Fevral','Mart','Aprel','May','İyun','İyul','Avqust','Sentyabr','Oktyabr','Noyabr','Dekabr']
 const AZ_DAYS   = ['Bazar','Bazar ertəsi','Çərşənbə axşamı','Çərşənbə','Cümə axşamı','Cümə','Şənbə']
 
@@ -37,33 +39,23 @@ export function todayIso(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// "2026-11-24" → yerli gün (UTC sürüşməsi olmasın deyə hissələrlə qururuq)
-function parseIso(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const toIso = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
-/** Bu həftə (bazar ertəsi → bazar) */
-export function isSameWeek(iso: string): boolean {
+/** Tədbir filtrinin tarix aralığı (serverə from/to kimi gedir). Keçmiş günlər həmişə kənarda qalır: from ən azı bu gündür. */
+export function dateRange(when: EventWhen): { from: string; to?: string } {
   const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
-  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6)
-  const d = parseIso(iso)
-  return d >= start && d <= end
-}
-
-/** monthOffset: 0 = bu ay, 1 = gələn ay */
-export function isInMonth(iso: string, monthOffset: number): boolean {
-  const now = new Date()
-  const target = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1)
-  const d = parseIso(iso)
-  return d.getFullYear() === target.getFullYear() && d.getMonth() === target.getMonth()
-}
-
-/** Gələn aydan sonrakı tarixlər */
-export function isAfterNextMonth(iso: string): boolean {
-  const now = new Date()
-  return parseIso(iso) >= new Date(now.getFullYear(), now.getMonth() + 2, 1)
+  const y = now.getFullYear()
+  const m = now.getMonth()
+  const today = toIso(now)
+  switch (when) {
+    case 'today': return { from: today, to: today }
+    case 'week': return { from: today, to: toIso(new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7) + 6)) } // həftənin sonu: bazar
+    case 'month': return { from: today, to: toIso(new Date(y, m + 1, 0)) }
+    case 'next': return { from: toIso(new Date(y, m + 1, 1)), to: toIso(new Date(y, m + 2, 0)) }
+    case 'later': return { from: toIso(new Date(y, m + 2, 1)) }
+    default: return { from: today }
+  }
 }
 
 /** Bugündən n gün sonrasının tarixini YYYY-MM-DD formatında qaytarır */

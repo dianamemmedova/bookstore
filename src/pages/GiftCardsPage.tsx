@@ -1,21 +1,45 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { categories, topNav } from '../data/giftCards'
+import { topNav } from '../data/giftCards'
+import type { CardCategory } from '../data/giftCards'
+import { useAuth } from '../context/AuthContext'
+import { useAuthModal } from '../context/AuthModalContext'
+import { fetchGiftCardProducts } from '../services/giftCardService'
+import type { GiftCardProduct } from '../services/giftCardService'
 import { CategorySection } from '../components/giftCards/CategorySection'
 import { BalanceChecker } from '../components/giftCards/BalanceChecker'
+import { GiftCardPurchaseModal } from '../components/giftCards/GiftCardPurchaseModal'
+import { MyGiftCards } from '../components/giftCards/MyGiftCards'
 
 import PageHero from '../components/shared/PageHero'
 
 export default function GiftCardsPage() {
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const { user } = useAuth()
+  const { openLogin } = useAuthModal()
+  const [products, setProducts] = useState<GiftCardProduct[]>([])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [chosen, setChosen] = useState<GiftCardProduct | null>(null)
+  const [myCardsKey, setMyCardsKey] = useState(0)
 
-  const toggleCard = (id: number) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+  useEffect(() => {
+    let cancelled = false
+    fetchGiftCardProducts()
+      .then((items) => { if (!cancelled) { setProducts(items); setStatus('ready') } })
+      .catch(() => { if (!cancelled) setStatus('error') })
+    return () => { cancelled = true }
+  }, [])
+
+  // Backend sıralı verir: kateqoriyalar ilk göründüyü sıra ilə qruplanır
+  const categories = useMemo<CardCategory[]>(() => {
+    const map = new Map<string, GiftCardProduct[]>()
+    for (const p of products) map.set(p.category, [...(map.get(p.category) ?? []), p])
+    return [...map].map(([title, cards]) => ({ title, cards }))
+  }, [products])
+
+  // Kart almaq üçün giriş lazımdır
+  const selectCard = (card: GiftCardProduct) => {
+    if (!user) { openLogin(); return }
+    setChosen(card)
   }
 
   return (
@@ -55,16 +79,27 @@ export default function GiftCardsPage() {
           ))}
         </div>
 
+        {status === 'loading' && <div className="mb-8 h-40 animate-pulse rounded-md bg-sunken" />}
+        {status === 'error' && (
+          <p className="mb-8 rounded-md border border-dashed border-line bg-white px-4 py-6 text-center text-sm text-muted">
+            Kartlar yüklənə bilmədi. Səhifəni yeniləyib yenidən cəhd edin.
+          </p>
+        )}
         {categories.map((cat) => (
-          <CategorySection
-            key={cat.title}
-            category={cat}
-            selected={selected}
-            onToggle={toggleCard}
-          />
+          <CategorySection key={cat.title} category={cat} onSelect={selectCard} />
         ))}
 
+        <MyGiftCards reloadKey={myCardsKey} />
+
         <BalanceChecker />
+
+        {chosen && (
+          <GiftCardPurchaseModal
+            product={chosen}
+            onClose={() => setChosen(null)}
+            onPurchased={() => setMyCardsKey((k) => k + 1)}
+          />
+        )}
 
         <div className="mt-8 text-center">
           <Link to="/" className="text-xs text-gray-400 hover:text-gray-600 hover:underline transition-colors">

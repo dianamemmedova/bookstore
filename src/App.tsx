@@ -19,35 +19,38 @@ import OrdersPage from './pages/OrdersPage'
 import MobileAppPage from './pages/MobileAppPage'
 import AudiobooksPage from './pages/AudiobooksPage'
 import DiscountedBooksPage from './pages/DiscountedBooksPage'
-
+import NotFoundPage from './pages/NotFoundPage'
+import StoreDetailPage from './pages/StoreDetailPage'
 function App() {
   return (
     <CartProvider>
       <WishlistProvider>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/books" element={<BooksPage />} />
-          <Route path="/books/:id" element={<BookDetailPage />} />
-          <Route path="/cart" element={<CartPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/membership" element={<MembershipPage />} />
-          <Route path="/stores" element={<StoresPage />} />
-          <Route path="/gift-cards" element={<GiftCardsPage />} />
-          <Route path="/blog" element={<BlogPage />} />
-          <Route path="/wishlist" element={<WishlistPage />} />
-          <Route path="/fiction" element={<FictionPage />} />
-          <Route path="/nonfiction" element={<NonFictionPage />} />
-          <Route path="/ebooks" element={<ComingSoonPage title="E-Kitablar" />} />
-          <Route path="/kids" element={<ComingSoonPage title="Uşaqlar" />} />
-          <Route path="/toys-games" element={<ComingSoonPage title="Oyuncaqlar & Oyunlar" />} />
-          <Route path="/music-movies" element={<ComingSoonPage title="Musiqi & Film" />} />
-          <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/app" element={<MobileAppPage />} />
-          <Route path="/audiobooks" element={<AudiobooksPage />} />
-          <Route path="/clearance" element={<DiscountedBooksPage />} />
-        </Routes>
-      </Layout>
+        <Layout>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/books" element={<BooksPage />} />
+            <Route path="/books/:id" element={<BookDetailPage />} />
+            <Route path="/cart" element={<CartPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/membership" element={<MembershipPage />} />
+            <Route path="/stores" element={<StoresPage />} />
+            <Route path="/stores/:id" element={<StoreDetailPage />} />
+            <Route path="/gift-cards" element={<GiftCardsPage />} />
+            <Route path="/blog" element={<BlogPage />} />
+            <Route path="/wishlist" element={<WishlistPage />} />
+            <Route path="/fiction" element={<FictionPage />} />
+            <Route path="/nonfiction" element={<NonFictionPage />} />
+            <Route path="/ebooks" element={<ComingSoonPage title="E-Kitablar" />} />
+            <Route path="/kids" element={<ComingSoonPage title="Uşaqlar" />} />
+            <Route path="/toys-games" element={<ComingSoonPage title="Oyuncaqlar & Oyunlar" />} />
+            <Route path="/music-movies" element={<ComingSoonPage title="Musiqi & Film" />} />
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/app" element={<MobileAppPage />} />
+            <Route path="/audiobooks" element={<AudiobooksPage />} />
+            <Route path="/clearance" element={<DiscountedBooksPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Layout>
       </WishlistProvider>
     </CartProvider>
   )

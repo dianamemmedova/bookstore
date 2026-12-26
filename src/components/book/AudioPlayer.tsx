@@ -3,6 +3,11 @@ import { GOLD } from '../../constants/theme'
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75]
 
+// Linkin bitməsinə bu qədər qalmış yenisini alırıq (ms)
+const REFRESH_BEFORE_MS = 60_000
+// Ard-arda bu qədər xətadan sonra dayanırıq (xarab fayl sonsuz dövrə salmasın)
+const MAX_RETRIES = 3
+
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
   const h = Math.floor(seconds / 3600)
@@ -14,23 +19,48 @@ function formatTime(seconds: number): string {
 
 interface Props {
   src: string
+  // Linkin bitəcəyi an (ms). Vaxtından əvvəl yeni link istəmək üçün
+  expiresAt: number
   title: string
-  // Link vaxtı bitəndə (və ya xəta olanda) yeni link almaq üçün
+  // Yeni link almaq üçün (link bitəndə, bitməyə az qalanda və ya xəta olanda)
   onSourceError: () => void
 }
 
-export default function AudioPlayer({ src, title, onSourceError }: Props) {
+export default function AudioPlayer({ src, expiresAt, title, onSourceError }: Props) {
   const audioRef = useRef<HTMLAudioElement>(null)
+  // Link dəyişəndə qaldığımız yer və oxuyurduqmu
   const resumeAt = useRef(0)
+  const resumePlaying = useRef(false)
+  const retries = useRef(0)
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
   const [speedIdx, setSpeedIdx] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.playbackRate = SPEEDS[speedIdx]
   }, [speedIdx])
+
+  // Mövqeyi və oxuma vəziyyətini yadda saxlayıb yeni link istəyir
+  const requestFreshSource = () => {
+    const a = audioRef.current
+    resumeAt.current = a?.currentTime ?? 0
+    resumePlaying.current = a ? !a.paused : false
+    onSourceError()
+  }
+
+  // Link bitməzdən əvvəl avtomatik yenilənir: dinləyən heç nə hiss etmir (təxminən 1 san. fasilə)
+  useEffect(() => {
+    const delay = Math.max(expiresAt - Date.now() - REFRESH_BEFORE_MS, 0)
+    const id = window.setTimeout(() => {
+      resumeAt.current = audioRef.current?.currentTime ?? 0
+      resumePlaying.current = audioRef.current ? !audioRef.current.paused : false
+      onSourceError()
+    }, delay)
+    return () => window.clearTimeout(id)
+  }, [expiresAt, onSourceError])
 
   const toggle = () => {
     const a = audioRef.current
@@ -52,6 +82,20 @@ export default function AudioPlayer({ src, title, onSourceError }: Props) {
 
   const percent = duration > 0 ? (current / duration) * 100 : 0
 
+  if (failed) {
+    return (
+      <div className="rounded-md border border-dashed border-audio/40 bg-audio-soft px-4 py-4 text-sm text-on-audio-soft">
+        Audio oxunmadı.{' '}
+        <button
+          onClick={() => { retries.current = 0; setFailed(false); requestFreshSource() }}
+          className="font-semibold underline"
+        >
+          Yenidən cəhd et
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="rounded-2xl p-4 text-white shadow-lg sm:p-5" style={{ background: 'linear-gradient(120deg, #2e4455 0%, #3d5a6b 100%)' }}>
       <audio
@@ -63,22 +107,31 @@ export default function AudioPlayer({ src, title, onSourceError }: Props) {
           setDuration(a.duration)
           setLoading(false)
           a.playbackRate = SPEEDS[speedIdx]
-          // Link yenilənəndə qaldığımız yerdən davam edirik
+          // Link yenilənəndə qaldığımız yerdən, əvvəl oxuyurdusa oxumağa davam edirik
           if (resumeAt.current > 0) {
             a.currentTime = resumeAt.current
             resumeAt.current = 0
           }
+          if (resumePlaying.current) {
+            resumePlaying.current = false
+            void a.play().catch(() => {})
+          }
         }}
         onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
         onPlay={() => setPlaying(true)}
+        onPlaying={() => { retries.current = 0 }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onWaiting={() => setLoading(true)}
         onCanPlay={() => setLoading(false)}
         onError={() => {
-          resumeAt.current = audioRef.current?.currentTime ?? 0
           setPlaying(false)
-          onSourceError()
+          retries.current += 1
+          if (retries.current > MAX_RETRIES) {
+            setFailed(true)
+            return
+          }
+          requestFreshSource()
         }}
       />
 

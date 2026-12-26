@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { validate, checkoutRules } from './useFormValidation'
 import { api, ApiError } from '../lib/api'
+import { checkGiftCardBalance } from '../services/contactService'
 import { useOrders } from '../context/OrderContext'
 import type { ApiOrder } from '../context/OrderContext'
 import { useCart } from '../context/CartContext'
@@ -11,7 +12,7 @@ import type { CheckoutFormProps } from '../types/checkout'
 type UseCheckoutFormProps = CheckoutFormProps
 
 export function useCheckoutForm({
-  appliedPromo, onSuccess,
+  finalTotal, appliedPromo, onSuccess,
 }: UseCheckoutFormProps) {
   const [step, setStep] = useState<'form' | 'success'>('form')
   const [payMethod, setPayMethod] = useState<'card' | 'cash'>('card')
@@ -24,6 +25,18 @@ export function useCheckoutForm({
   const [submitting, setSubmitting] = useState(false)
   const [serverError, setServerError] = useState('')
   const [orderId, setOrderId] = useState<number | null>(null)
+
+  // Hədiyyə kartı: kod yoxlanır, balans göstərilir. Çıxılacaq məbləği server özü hesablayır, burada yalnız göstəririk.
+  const [giftCodeInput, setGiftCodeInput] = useState('')
+  const [giftCard, setGiftCard] = useState<{ code: string; balance: number } | null>(null)
+  const [giftError, setGiftError] = useState('')
+  const [giftChecking, setGiftChecking] = useState(false)
+
+  const totalCents = Math.round(finalTotal * 100)
+  const giftCardCents = giftCard ? Math.min(Math.round(giftCard.balance * 100), totalCents) : 0
+  const giftCardAmount = giftCardCents / 100
+  const payable = (totalCents - giftCardCents) / 100
+  const fullyCovered = giftCard !== null && giftCardCents === totalCents
 
   const { reloadOrders } = useOrders()
   const { reloadCart } = useCart()
@@ -52,7 +65,8 @@ export function useCheckoutForm({
 
   const validateForm = () => {
     const rules = { ...checkoutRules }
-    if (payMethod !== 'card') {
+    // Hədiyyə kartı sifarişi tam örtürsə, kart məlumatı tələb olunmur
+    if (payMethod !== 'card' || fullyCovered) {
       delete rules.cardNumber
       delete rules.cardExpiry
       delete rules.cardCvv
@@ -77,6 +91,7 @@ export function useCheckoutForm({
         body: {
           payMethod: payMethod === 'card' ? 'CARD' : 'CASH',
           ...(appliedPromo && { promoCode: appliedPromo.code }),
+          ...(giftCard && { giftCardCode: giftCard.code }),
           fullName: form.fullName.trim(),
           phone: form.phone.trim(),
           city: form.city.trim(),
@@ -104,6 +119,24 @@ export function useCheckoutForm({
     }
   }
 
+  const applyGiftCard = async () => {
+    const digits = giftCodeInput.replace(/\D/g, '')
+    if (digits.length !== 16) { setGiftError('Kart nömrəsi 16 rəqəmdən ibarət olmalıdır'); return }
+    setGiftChecking(true)
+    setGiftError('')
+    try {
+      const res = await checkGiftCardBalance(digits)
+      if (res.balance <= 0) setGiftError('Bu kartın balansı bitib')
+      else setGiftCard({ code: digits, balance: res.balance })
+    } catch (e) {
+      setGiftError(e instanceof ApiError && e.status === 404 ? 'Kart tapılmadı və ya etibarsızdır' : 'Kart yoxlanıla bilmədi')
+    } finally {
+      setGiftChecking(false)
+    }
+  }
+
+  const removeGiftCard = () => { setGiftCard(null); setGiftCodeInput(''); setGiftError('') }
+
   const handleSuccessNavigate = (to: string) => {
     onSuccess()
     navigate(to)
@@ -114,5 +147,7 @@ export function useCheckoutForm({
     setPayMethod, inp, clearErr, inputClass,
     formatCard, formatExpiry,
     handleSubmit, handleSuccessNavigate,
+    giftCodeInput, setGiftCodeInput, giftCard, giftError, giftChecking, giftCardAmount, payable, fullyCovered,
+    applyGiftCard, removeGiftCard,
   }
 }

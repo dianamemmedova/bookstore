@@ -4,7 +4,6 @@ import { useEventFilters } from '../hooks/useEventFilter.ts'
 import { PRIMARY, BACKGROUND_LIGHT, BACKGROUND_SOFT } from '../constants/theme'
 import PageHero from '../components/shared/PageHero'
 import { useStoresData } from '../hooks/useStoresData'
-import type { Store } from '../types/store'
 import { StoreMap }        from '../components/stores/StoreMap'
 import { StoreCard }       from '../components/stores/StoreCard'
 import FeaturedEventCard   from '../components/stores/FeaturedEventCard'
@@ -15,10 +14,12 @@ import EventFilterPanel    from '../components/stores/EventFilterPanel'
 
 export default function StoresPage() {
   const [search,        setSearch]        = useState('')
-  const [selectedStore, setSelectedStore] = useState<Store | null>(null)
 
   const { stores, events, loading, error, reload } = useStoresData()
-  const { filters, setters, filteredEvents, resetAllFilters } = useEventFilters(events, selectedStore?.id ?? null)
+  // Filtrlər URL-dədir və serverə göndərilir. Seçilmiş mağaza da URL-dən gəlir (?store=3)
+  const { filters, actions, events: filteredEvents, loading: eventsLoading, error: eventsError } = useEventFilters(events)
+  const selectedStore = stores.find((s) => s.id === filters.storeId) ?? null
+  const setSelectedStore = (store: typeof stores[number] | null) => actions.setStoreId(store?.id ?? null)
 
   // Önə çıxan tədbir: ən yaxın müəllif tədbiri (yoxdursa ən yaxın tədbir). Siyahı tarixə görə gəlir
   const featuredEvent = events.find((e) => e.type === 'Müəllif Tədbiri') ?? events[0] ?? null
@@ -131,16 +132,21 @@ export default function StoresPage() {
           </div>
 
           
-          <EventFilterPanel filters={filters} setters={setters} onReset={resetAllFilters} />
+          <EventFilterPanel filters={filters} actions={actions} onReset={actions.reset} />
 
-          {filteredEvents.length === 0 ? (
+          {eventsError ? (
+            <div className="text-center py-20 rounded-md border border-dashed border-gray-200">
+              <p className="text-gray-500 font-medium">Tədbirlər yüklənmədi.</p>
+              <p className="text-gray-400 text-sm mt-1">Filtri yenidən dəyişin və ya səhifəni yeniləyin.</p>
+            </div>
+          ) : filteredEvents.length === 0 && !eventsLoading ? (
             <div className="text-center py-20 rounded-md border border-dashed border-gray-200">
               <p className="text-4xl mb-3">📅</p>
               <p className="text-gray-500 font-medium">Seçilmiş filtrlərə uyğun tədbir tapılmadı.</p>
               <p className="text-gray-400 text-sm mt-1">Filtrləri dəyişdirməyə cəhd edin.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className={`grid grid-cols-1 md:grid-cols-2 gap-5 transition-opacity ${eventsLoading ? 'opacity-50' : ''}`}>
               {filteredEvents.map((event) => (
                 <EventCard key={event.id} event={event} />
               ))}

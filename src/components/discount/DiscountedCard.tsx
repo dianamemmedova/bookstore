@@ -25,7 +25,6 @@ export default function DiscountedCard({ book }: Props) {
   const btnBg = cartError ? '#b91c1c' : isAdded ? '#245840' : PRIMARY
 
   const handleCart = useCallback(async () => {
-    if (!user) { openLogin(); return }
 
     const err = await addToCart({
       id: book.id,
